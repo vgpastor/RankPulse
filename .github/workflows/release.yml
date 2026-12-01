@@ -112,6 +112,12 @@ jobs:
             # source of truth. Idempotent; see apps/api/scripts/reconcile-schedules.ts.
             echo ">>> Reconcile BullMQ schedulers with enabled definitions"
             pnpm --filter @rankpulse/api reconcile:schedules
+            # Brand mentions are derived from each answer's saved text, so they
+            # are recomputed whenever the extractor or a project's watchlist
+            # changes. Deterministic and idempotent; see
+            # apps/api/scripts/recalculate-ai-mentions.ts.
+            echo ">>> Recalculate AI answer mentions"
+            pnpm --filter @rankpulse/api recalculate:ai-mentions
             echo ">>> Health check API"
             sleep 5
             curl --fail --silent --show-error --max-time 5 --retry 8 --retry-delay 2 --retry-all-errors http://127.0.0.1:3200/healthz

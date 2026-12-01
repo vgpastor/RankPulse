@@ -1,7 +1,7 @@
 import type { AiSearchInsightsContracts } from '@rankpulse/contracts';
 import { Badge, Card, CardContent, CardHeader, CardTitle, Spinner } from '@rankpulse/ui';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowDownRight, LinkIcon, Trophy } from 'lucide-react';
+import { AlertTriangle, ArrowDownRight, LinkIcon, PauseCircle, Trophy } from 'lucide-react';
 import { api } from '../lib/api.js';
 
 export interface AiAlertsPanelProps {
@@ -15,6 +15,7 @@ const KIND_META: Record<
 	BrandLostCitation: { label: 'Citation lost', icon: LinkIcon },
 	BrandSoVDropped: { label: 'SoV dropped', icon: ArrowDownRight },
 	CompetitorOvertook: { label: 'Competitor ahead', icon: Trophy },
+	ProviderStalled: { label: 'Capture stopped', icon: PauseCircle },
 };
 
 const SEVERITY_VARIANT: Record<
@@ -39,6 +40,15 @@ const describeAlert = (alert: AiSearchInsightsContracts.AiSearchAlertItem): stri
 			return `${formatPercent(alert.details.thisWeekRate)} this week vs ${formatPercent(alert.details.lastWeekRate)} last week (${formatPercent(alert.details.relativeDelta)} change)`;
 		case 'CompetitorOvertook':
 			return `${alert.subject} avg pos ${typeof alert.details.competitorAvgPosition === 'number' ? alert.details.competitorAvgPosition.toFixed(1) : '—'} vs your ${typeof alert.details.ownAvgPosition === 'number' ? alert.details.ownAvgPosition.toFixed(1) : '—'}`;
+		case 'ProviderStalled': {
+			const since =
+				typeof alert.details.hoursSinceLastAnswer === 'number'
+					? `No answer saved for ${Math.floor(alert.details.hoursSinceLastAnswer / 24)}d`
+					: 'No answer saved yet';
+			return alert.details.enabledSchedules === 0
+				? `${since} — every schedule is paused (out of credit?). Top up and re-enable them.`
+				: `${since} — check the provider's recent runs for errors.`;
+		}
 	}
 };
 
@@ -70,7 +80,8 @@ export const AiAlertsPanel = ({ projectId }: AiAlertsPanelProps) => {
 					</div>
 				) : items.length === 0 ? (
 					<p className="text-sm text-muted-foreground">
-						No regressions detected. Citations stable, SoV holding up, no competitor leading.
+						No regressions detected. Every provider is capturing, citations stable, SoV holding up, no
+						competitor leading.
 					</p>
 				) : (
 					<ul className="flex flex-col gap-2">
@@ -87,9 +98,11 @@ export const AiAlertsPanel = ({ projectId }: AiAlertsPanelProps) => {
 											<Badge variant={SEVERITY_VARIANT[alert.severity]}>{alert.severity}</Badge>
 											<span className="font-medium">{KIND_META[alert.kind].label}</span>
 											<Badge variant="secondary">{alert.aiProvider}</Badge>
-											<Badge variant="secondary">
-												{alert.country.toLowerCase()}-{alert.language}
-											</Badge>
+											{alert.country && (
+												<Badge variant="secondary">
+													{alert.country.toLowerCase()}-{alert.language}
+												</Badge>
+											)}
 										</div>
 										<p className="text-muted-foreground">{describeAlert(alert)}</p>
 									</div>

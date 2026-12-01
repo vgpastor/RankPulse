@@ -14,7 +14,7 @@ import {
 	TrafficAnalytics as TrafficAnalyticsUseCases,
 	WebPerformance as WebPerformanceUseCases,
 } from '@rankpulse/application';
-import { AiSearchInsights as AiSearchInsightsDomain, type ProjectManagement } from '@rankpulse/domain';
+import type { ProjectManagement } from '@rankpulse/domain';
 import {
 	AiSearchInsights as AiSearchInsightsInfra,
 	Crypto,
@@ -84,20 +84,7 @@ async function bootstrap(): Promise<void> {
 	const llmAnswerRepo = new DrizzlePersistence.DrizzleLlmAnswerRepository(drizzle.db);
 	const brandWatchlistResolver = new DrizzlePersistence.ProjectBrandWatchlistResolver(drizzle.db);
 
-	const mentionExtractor = env.ANTHROPIC_API_KEY
-		? new AiSearchInsightsInfra.AnthropicMentionExtractor({ apiKey: env.ANTHROPIC_API_KEY })
-		: ({
-				async extract() {
-					logger.warn(
-						'[ai-search-insights] ANTHROPIC_API_KEY not set — captured LLM responses will be persisted with empty mentions',
-					);
-					return {
-						mentions: [],
-						judgeTokenUsage: AiSearchInsightsDomain.TokenUsage.zero(),
-						judgeCostCents: 0,
-					};
-				},
-			} satisfies AiSearchInsightsDomain.MentionExtractor);
+	const mentionExtractor = new AiSearchInsightsInfra.LexicalMentionExtractor();
 
 	const vault = new Crypto.LibsodiumCredentialVault(env.RANKPULSE_MASTER_KEY);
 	const eventPublisher = new Events.InMemoryEventPublisher();

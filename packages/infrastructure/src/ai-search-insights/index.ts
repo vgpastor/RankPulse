@@ -1,1 +1,1 @@
-export * from './anthropic-mention-extractor.js';
+export * from './lexical-mention-extractor.js';

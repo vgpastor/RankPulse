@@ -109,6 +109,17 @@ export class LlmAnswer extends AggregateRoot {
 		});
 	}
 
+	/**
+	 * The one sanctioned mutation: brand attribution (mentions + own-domain
+	 * citations) is derived from `rawText`, so it is recomputed when the
+	 * extractor or the project's watchlist changes. The captured text itself
+	 * never changes.
+	 */
+	reattribute(attribution: { mentions: readonly BrandMention[]; citations: readonly Citation[] }): void {
+		this.props.mentions = [...attribution.mentions];
+		this.props.citations = [...attribution.citations];
+	}
+
 	get id(): LlmAnswerId {
 		return this.props.id;
 	}

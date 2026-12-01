@@ -83,6 +83,20 @@ export interface AiSearchPositionLead {
 	readonly competitorAvgPosition: number | null;
 }
 
+/**
+ * Whether a provider the project schedules is still saving answers: when it
+ * last did, and the schedules that should be producing them.
+ */
+export interface AiProviderCaptureHealth {
+	readonly aiProvider: AiProviderName;
+	readonly lastCapturedAt: Date | null;
+	readonly firstScheduledAt: Date;
+	readonly schedules: number;
+	readonly enabledSchedules: number;
+	/** Crons of every schedule, enabled or not — they set the expected cadence. */
+	readonly crons: readonly string[];
+}
+
 export interface AiSearchReadModelFilter {
 	readonly from: Date;
 	readonly to: Date;
@@ -148,4 +162,9 @@ export interface LlmAnswerReadModel {
 		projectId: ProjectId,
 		filter: AiSearchReadModelFilter,
 	): Promise<readonly AiSearchPositionLead[]>;
+	/**
+	 * One row per AI provider the project has capture schedules for (auto-
+	 * paused ones included). Feeds the ProviderStalled alert (#229).
+	 */
+	captureHealthForProject(projectId: ProjectId): Promise<readonly AiProviderCaptureHealth[]>;
 }

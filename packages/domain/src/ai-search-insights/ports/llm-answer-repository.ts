@@ -15,6 +15,8 @@ export interface LlmAnswerListFilter {
 
 export interface LlmAnswerRepository {
 	save(answer: LlmAnswer): Promise<void>;
+	/** Persists a `reattribute()`d answer (mentions + citations only). */
+	saveAttribution(answer: LlmAnswer): Promise<void>;
 	findById(id: LlmAnswerId): Promise<LlmAnswer | null>;
 	listForProject(projectId: ProjectId, filter?: LlmAnswerListFilter): Promise<readonly LlmAnswer[]>;
 	listLatestForPrompt(brandPromptId: BrandPromptId, limit: number): Promise<readonly LlmAnswer[]>;
