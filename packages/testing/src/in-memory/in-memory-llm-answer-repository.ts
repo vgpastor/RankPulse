@@ -7,6 +7,10 @@ export class InMemoryLlmAnswerRepository implements AiSearchInsights.LlmAnswerRe
 		this.byId.set(a.id, a);
 	}
 
+	async saveAttribution(a: AiSearchInsights.LlmAnswer): Promise<void> {
+		this.byId.set(a.id, a);
+	}
+
 	async findById(id: AiSearchInsights.LlmAnswerId): Promise<AiSearchInsights.LlmAnswer | null> {
 		return this.byId.get(id) ?? null;
 	}

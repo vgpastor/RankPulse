@@ -763,4 +763,31 @@ debe representar a las N — nunca dejar que la de mayor volumen monopolice
 un top-N global. Verifícalo con un proyecto multi-property (PatrolTech EN
 = 5 properties): cada property debe aparecer con sus propias filas.
 
-_Última actualización: 2026-06-03. Mantén este archivo vivo._
+### 13.9 AI Brand Radar: proveedor sin crédito = parada silenciosa
+
+**Síntoma**: `llm_answers` deja de recibir filas de un proveedor
+(OpenAI desde el 20-oct-2026, 6 semanas sin que nadie se enterase) y
+todas las respuestas guardadas tenían `mentions: []` (#229, #227).
+
+**Causa raíz**: (1) sin crédito, OpenAI responde 429
+`credit_balance_exhausted` y el processor **auto-pausa** cada
+job-definition (`definition.disable()`); nada volvía a correr y no había
+aviso. Anthropic avisa del saldo vacío con un **400** ("credit balance is
+too low"), así que fallaba a diario sin pausarse. (2) El extractor de
+menciones era un LLM-judge que solo corría con `ANTHROPIC_API_KEY` en el
+worker, que producción nunca tuvo → no-op.
+
+**Fix permanente** (#229): extractor léxico determinista
+(`LexicalMentionExtractor`, sin LLM ni secretos); backfill idempotente
+`pnpm --filter @rankpulse/api recalculate:ai-mentions` en cada deploy;
+alerta `ProviderStalled` en `/ai-search/alerts` (48 h, o hueco máximo del
+cron + 24 h); el manifest de Anthropic trata el 400 de saldo como cuota.
+
+**Para el agente**: tras recargar crédito de un proveedor, las defs
+auto-pausadas **no se reactivan solas**: `PATCH
+/providers/<p>/job-definitions/<id>` con `{ enabled: true }` y un
+`run-now` para comprobar. El nombre de la marca propia sale del nombre
+del proyecto ("PatrolTech EN" → "PatrolTech"); los dominios propios son
+alias.
+
+_Última actualización: 2026-12-01. Mantén este archivo vivo._

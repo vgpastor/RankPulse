@@ -21,6 +21,14 @@ interface AnswerRow {
 	readonly capturedAt: Date;
 }
 
+interface ScheduleRow {
+	readonly projectId: string;
+	readonly aiProvider: AiSearchInsights.AiProviderName;
+	readonly cron: string;
+	readonly enabled: boolean;
+	readonly createdAt: Date;
+}
+
 /**
  * Test stub: hydrate via `setRows()` and the four query methods walk the
  * in-memory list using the same semantics as the Drizzle implementation.
@@ -30,6 +38,33 @@ export class InMemoryLlmAnswerReadModel implements AiSearchInsights.LlmAnswerRea
 
 	setRows(rows: readonly AnswerRow[]): void {
 		this.rows = [...rows];
+	}
+
+	private schedules: ScheduleRow[] = [];
+
+	setSchedules(schedules: readonly ScheduleRow[]): void {
+		this.schedules = [...schedules];
+	}
+
+	async captureHealthForProject(
+		projectId: ProjectManagement.ProjectId,
+	): Promise<readonly AiSearchInsights.AiProviderCaptureHealth[]> {
+		const ofProject = this.schedules.filter((s) => s.projectId === projectId);
+		const providers = [...new Set(ofProject.map((s) => s.aiProvider))];
+		return providers.map((aiProvider) => {
+			const schedules = ofProject.filter((s) => s.aiProvider === aiProvider);
+			const captures = this.rows
+				.filter((r) => r.projectId === projectId && r.aiProvider === aiProvider)
+				.map((r) => r.capturedAt.getTime());
+			return {
+				aiProvider,
+				lastCapturedAt: captures.length === 0 ? null : new Date(Math.max(...captures)),
+				firstScheduledAt: new Date(Math.min(...schedules.map((s) => s.createdAt.getTime()))),
+				schedules: schedules.length,
+				enabledSchedules: schedules.filter((s) => s.enabled).length,
+				crons: schedules.map((s) => s.cron),
+			};
+		});
 	}
 
 	async presenceForProject(

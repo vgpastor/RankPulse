@@ -1156,7 +1156,7 @@ export function buildOpenApiDocument(): unknown {
 		path: '/api/v1/projects/{projectId}/ai-search/alerts',
 		summary: 'AI Brand Radar — active regression alerts (computed on-the-fly)',
 		description:
-			'BrandLostCitation = own URL stops being cited after a ≥3-day streak. BrandSoVDropped = ≥20% week-over-week drop in own mention rate per (provider × locale). CompetitorOvertook = a competitor brand has a better avg position than ours.',
+			'BrandLostCitation = own URL stops being cited after a ≥3-day streak. BrandSoVDropped = ≥20% week-over-week drop in own mention rate per (provider × locale). CompetitorOvertook = a competitor brand has a better avg position than ours. ProviderStalled = an AI provider the project schedules has saved no answer for 48h (or its longest gap between runs + 24h when it runs less than daily) — e.g. out of credit and auto-paused; `country`/`language` are empty because it is provider-wide.',
 		tags: ['ai-search-insights'],
 		security: [{ [ApiTokenAuthHeader]: [] }],
 		request: { params: z.object({ projectId: z.string().uuid() }) },

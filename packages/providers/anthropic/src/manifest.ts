@@ -42,12 +42,9 @@ import { type AnthropicHttp, AnthropicHttpClient, buildLegacyShim } from './http
  *   completion per request. The manifest's `IngestBinding.acl`
  *   contract returns `unknown[]`, so we wrap the single result in an
  *   array. The use case ingests one row per execution.
- * - Why `isQuotaExhausted` is overridden: Anthropic returns 429 (rate
- *   limit / monthly cap) and 402 (over-balance / payment required). The
- *   default `isQuotaExhaustedError` (`core/src/error.ts`) does cover
- *   both today, but stating the per-provider semantics explicitly here
- *   makes Anthropic's contract self-documenting and isolates this
- *   provider from any future tightening of the default detector.
+ * - Why `isQuotaExhausted` is overridden: besides 429 / 402, Anthropic
+ *   reports an empty prepaid balance as HTTP 400 ("credit balance is too
+ *   low"), which the default detector would retry forever (#229).
  *
  * The ingest binding key matches the worker's existing dispatch
  * (apps/worker/src/processors/provider-fetch.processor.ts:686-697) so
@@ -139,10 +136,14 @@ export const anthropicProviderManifest: ProviderManifest = {
 		parseCredential(plaintextSecret);
 	},
 	endpoints,
-	// Anthropic returns 429 (rate limit / monthly cap) and 402 (over-balance);
-	// auto-pause the JobDefinition until the next billing window.
+	// Anthropic returns 429 (rate limit / monthly cap), 402 (over-balance)
+	// and — for an empty prepaid balance — a 400 `invalid_request_error`
+	// saying "credit balance is too low" (seen in production Sep 2026, #229).
+	// All three mean "no budget": auto-pause until credit is topped up.
 	isQuotaExhausted(error: unknown): boolean {
-		return error instanceof ProviderApiError && (error.status === 402 || error.status === 429);
+		if (!(error instanceof ProviderApiError)) return false;
+		if (error.status === 402 || error.status === 429) return true;
+		return error.status === 400 && /credit balance is too low/i.test(error.body ?? '');
 	},
 	buildHttpClient: (http) => new AnthropicHttpClient(http),
 };

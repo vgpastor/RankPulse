@@ -19,11 +19,7 @@ import {
 
 type SharedDeps = ApplicationCore.SharedDeps;
 
-import {
-	type AiSearchInsights,
-	AiSearchInsights as AiSearchInsightsDomain,
-	type ProjectManagement,
-} from '@rankpulse/domain';
+import type { AiSearchInsights, ProjectManagement } from '@rankpulse/domain';
 import {
 	AiSearchInsights as AiSearchInsightsInfra,
 	Crypto,
@@ -53,30 +49,6 @@ import type { AppEnv } from '../config/env.js';
 import { Tokens } from './tokens.js';
 
 const value = <T>(token: symbol, useValue: T): ValueProvider<T> => ({ provide: token, useValue });
-
-/**
- * Stand-in `MentionExtractor` used when `ANTHROPIC_API_KEY` is not set. The
- * worker still records the captured raw response so historical data isn't
- * lost; mention rows just stay empty until the operator configures a real
- * extractor. We log a one-line warning at composition time (not on every
- * call) so the operator notices the missing config without flooding logs.
- */
-const noopMentionExtractor = (): AiSearchInsights.MentionExtractor => {
-	// eslint-disable-next-line no-console
-	console.warn(
-		'[ai-search-insights] ANTHROPIC_API_KEY not set — mention extraction disabled. ' +
-			'Captured LLM responses will be persisted with empty mentions until a key is configured.',
-	);
-	return {
-		async extract() {
-			return {
-				mentions: [],
-				judgeTokenUsage: AiSearchInsightsDomain.TokenUsage.zero(),
-				judgeCostCents: 0,
-			};
-		},
-	};
-};
 
 export interface BootstrapResult {
 	providers: Provider[];
@@ -252,14 +224,8 @@ export function buildCompositionRoot(env: AppEnv): BootstrapResult {
 		logger: autoScheduleLogger,
 	};
 
-	// Sub-issue #61 of #27 — AI Brand Radar foundation.
-	// MentionExtractor: optional. If ANTHROPIC_API_KEY is missing, we wire a
-	// no-op extractor that returns empty mentions so the worker still
-	// persists raw responses without crashing. The operator gets a clear
-	// log line directing them to set the key once they want extraction.
-	const mentionExtractor: AiSearchInsights.MentionExtractor = env.ANTHROPIC_API_KEY
-		? new AiSearchInsightsInfra.AnthropicMentionExtractor({ apiKey: env.ANTHROPIC_API_KEY })
-		: noopMentionExtractor();
+	const mentionExtractor: AiSearchInsights.MentionExtractor =
+		new AiSearchInsightsInfra.LexicalMentionExtractor();
 
 	// One typed `compose(deps)` per bounded context. Each module narrows the
 	// opaque `SharedDeps` to its own `<Context>Deps` shape internally; this

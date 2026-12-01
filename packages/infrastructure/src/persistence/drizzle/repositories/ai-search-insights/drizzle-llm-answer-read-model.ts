@@ -2,7 +2,7 @@ import { AiSearchInsights, type ProjectManagement } from '@rankpulse/domain';
 import { InvalidInputError } from '@rankpulse/shared';
 import { sql } from 'drizzle-orm';
 import type { DrizzleDatabase } from '../../client.js';
-import { toDate, unwrap } from '../../utils/postgres-js-coercions.js';
+import { toDate, toDateOrNull, unwrap } from '../../utils/postgres-js-coercions.js';
 
 /**
  * On-the-fly aggregation queries against `llm_answers`. Each query relies on
@@ -615,6 +615,52 @@ export class DrizzleLlmAnswerReadModel implements AiSearchInsights.LlmAnswerRead
 				ownAvgPosition: r.own_avg_position == null ? null : Number(r.own_avg_position),
 				competitorBrand: r.competitor_brand,
 				competitorAvgPosition: r.competitor_avg_position == null ? null : Number(r.competitor_avg_position),
+			}));
+	}
+
+	async captureHealthForProject(
+		projectId: ProjectManagement.ProjectId,
+	): Promise<readonly AiSearchInsights.AiProviderCaptureHealth[]> {
+		// AI Brand Radar schedules are the job definitions of an AI provider
+		// that carry a `brandPromptId` (one per prompt × locale). Their
+		// `provider_id` equals the `ai_provider` stamped on the answers.
+		const rows = await this.db.execute(sql`
+			SELECT
+				d.provider_id AS ai_provider,
+				MIN(d.created_at) AS first_scheduled_at,
+				COUNT(*)::int AS schedules,
+				COUNT(*) FILTER (WHERE d.enabled)::int AS enabled_schedules,
+				ARRAY_AGG(DISTINCT d.cron) AS crons,
+				(SELECT MAX(a.captured_at) FROM llm_answers a
+				 WHERE a.project_id = ${projectId} AND a.ai_provider = d.provider_id
+				   -- Bounded so it never scans the whole history. Older than
+				   -- this is "stalled" for any cadence the alert allows (≤ 32d).
+				   AND a.captured_at > now() - interval '60 days') AS last_captured_at
+			FROM provider_job_definitions d
+			WHERE d.project_id = ${projectId}
+			  AND d.provider_id IN (${sql.join(
+					Object.values(AiSearchInsights.AiProviderNames).map((n) => sql`${n}`),
+					sql`, `,
+				)})
+			  AND d.params ->> 'brandPromptId' IS NOT NULL
+			GROUP BY d.provider_id
+		`);
+		return unwrap<{
+			ai_provider: string;
+			first_scheduled_at: Date | string;
+			schedules: number;
+			enabled_schedules: number;
+			crons: string[];
+			last_captured_at: Date | string | null;
+		}>(rows)
+			.filter((r) => AiSearchInsights.isAiProviderName(r.ai_provider))
+			.map((r) => ({
+				aiProvider: r.ai_provider as AiSearchInsights.AiProviderName,
+				firstScheduledAt: toDate(r.first_scheduled_at),
+				lastCapturedAt: toDateOrNull(r.last_captured_at),
+				schedules: Number(r.schedules),
+				enabledSchedules: Number(r.enabled_schedules),
+				crons: r.crons,
 			}));
 	}
 }

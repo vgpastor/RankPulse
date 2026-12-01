@@ -200,7 +200,12 @@ export const CompetitiveMatrixResponse = z.object({
 });
 export type CompetitiveMatrixResponse = z.infer<typeof CompetitiveMatrixResponse>;
 
-export const AiSearchAlertKindSchema = z.enum(['BrandLostCitation', 'BrandSoVDropped', 'CompetitorOvertook']);
+export const AiSearchAlertKindSchema = z.enum([
+	'BrandLostCitation',
+	'BrandSoVDropped',
+	'CompetitorOvertook',
+	'ProviderStalled',
+]);
 export type AiSearchAlertKindContract = z.infer<typeof AiSearchAlertKindSchema>;
 
 export const AiSearchAlertSeveritySchema = z.enum(['info', 'warning', 'critical']);

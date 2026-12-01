@@ -34,6 +34,14 @@ export class DrizzleLlmAnswerRepository implements AiSearchInsights.LlmAnswerRep
 			.onConflictDoNothing();
 	}
 
+	async saveAttribution(a: AiSearchInsights.LlmAnswer): Promise<void> {
+		await this.db
+			.update(llmAnswers)
+			.set({ mentions: a.mentions.map((m) => m.toJSON()), citations: a.citations.map((c) => c.toJSON()) })
+			// captured_at narrows the hypertable to one chunk.
+			.where(and(eq(llmAnswers.id, a.id), eq(llmAnswers.capturedAt, a.capturedAt)));
+	}
+
 	async findById(id: AiSearchInsights.LlmAnswerId): Promise<AiSearchInsights.LlmAnswer | null> {
 		const [row] = await this.db.select().from(llmAnswers).where(eq(llmAnswers.id, id)).limit(1);
 		return row ? this.toAggregate(row) : null;

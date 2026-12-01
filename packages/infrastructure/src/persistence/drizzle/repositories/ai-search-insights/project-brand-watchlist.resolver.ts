@@ -4,17 +4,9 @@ import type { DrizzleDatabase } from '../../client.js';
 import { competitors, projectDomains, projects } from '../../schema/index.js';
 
 /**
- * Default `BrandWatchlistResolver` adapter. Reads `projects.primary_domain`
- * (own brand) + `project_domains` (additional own domains) +
- * `competitors.domain` (tracked competitors) and produces the watchlist
- * the LLM-judge consumes.
- *
- * `name` is derived from the domain by stripping the TLD and titlecasing
- * (`patroltech.com` → `Patroltech`). For brands where the trade name
- * differs significantly from the domain, sub-issue #62 will introduce
- * an explicit `BrandAlias` table; today the heuristic is good enough to
- * detect mentions in 95% of cases (B2B SaaS brands typically use their
- * trade name as their domain).
+ * Default `BrandWatchlistResolver` adapter. Reads `projects` (own brand),
+ * `project_domains` (additional own domains) and `competitors` (tracked
+ * competitors) and produces the watchlist the mention extractor consumes.
  */
 export class ProjectBrandWatchlistResolver implements AiSearchInsights.BrandWatchlistResolver {
 	constructor(private readonly db: DrizzleDatabase) {}
@@ -30,30 +22,61 @@ export class ProjectBrandWatchlistResolver implements AiSearchInsights.BrandWatc
 
 		const project = projectRows[0];
 		if (!project) return [];
-
-		const ownDomains = [...new Set([project.primaryDomain, ...ownDomainsRows.map((r) => r.domain)])];
-
-		const ownBrand = AiSearchInsights.BrandWatchEntry.create({
-			name: brandNameFromDomain(project.primaryDomain),
-			aliases: ownDomains
-				.map(brandNameFromDomain)
-				.filter((a) => a !== brandNameFromDomain(project.primaryDomain)),
-			ownDomains,
-			isOwnBrand: true,
+		return buildBrandWatchlist({
+			projectName: project.name,
+			primaryDomain: project.primaryDomain,
+			extraDomains: ownDomainsRows.map((r) => r.domain),
+			competitors: competitorRows,
 		});
-
-		const competitorEntries = competitorRows.map((c) =>
-			AiSearchInsights.BrandWatchEntry.create({
-				name: c.label && c.label.length > 0 ? c.label : brandNameFromDomain(c.domain),
-				aliases: [brandNameFromDomain(c.domain)].filter((a) => a !== c.label),
-				ownDomains: [c.domain],
-				isOwnBrand: false,
-			}),
-		);
-
-		return [ownBrand, ...competitorEntries];
 	}
 }
+
+export interface BrandWatchlistSource {
+	readonly projectName: string;
+	readonly primaryDomain: string;
+	readonly extraDomains: readonly string[];
+	readonly competitors: readonly { domain: string; label: string | null }[];
+}
+
+/**
+ * The own brand is named after the project ("PatrolTech EN" → "PatrolTech"):
+ * a market's primary domain is often a satellite site (guardtour.app,
+ * controlrondas.com.mx), so naming the brand after it would split one
+ * company into a different "brand" per market. Every own domain is still an
+ * alias, so "guardtour.app" in an answer counts as the own brand.
+ */
+export const buildBrandWatchlist = (src: BrandWatchlistSource): AiSearchInsights.BrandWatchEntry[] => {
+	const ownDomains = [...new Set([src.primaryDomain, ...src.extraDomains])];
+	const ownName = brandNameFromProject(src.projectName) ?? brandNameFromDomain(src.primaryDomain);
+
+	const ownBrand = AiSearchInsights.BrandWatchEntry.create({
+		name: ownName,
+		aliases: [...new Set(ownDomains.map(brandNameFromDomain))].filter((a) => a !== ownName),
+		ownDomains,
+		isOwnBrand: true,
+	});
+
+	const competitorEntries = src.competitors.map((c) =>
+		AiSearchInsights.BrandWatchEntry.create({
+			name: c.label && c.label.length > 0 ? c.label : brandNameFromDomain(c.domain),
+			aliases: [brandNameFromDomain(c.domain)].filter((a) => a !== c.label),
+			ownDomains: [c.domain],
+			isOwnBrand: false,
+		}),
+	);
+
+	return [ownBrand, ...competitorEntries];
+};
+
+/**
+ * Projects are named "<Brand> <MARKET>" ("PatrolTech EN", "DeaMap ES"): drop
+ * the trailing market code. Null when nothing is left.
+ */
+const brandNameFromProject = (projectName: string): string | null => {
+	const words = projectName.trim().split(/\s+/);
+	while (words.length > 0 && /^[A-Z]{2}$/.test(words.at(-1) ?? '')) words.pop();
+	return words.length > 0 ? words.join(' ') : null;
+};
 
 /**
  * Heuristic: take the leftmost label of the domain, drop common subdomain

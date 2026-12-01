@@ -1,6 +1,11 @@
 import type { AiSearchInsights, ProjectManagement } from '@rankpulse/domain';
+import { maxHoursBetweenRuns } from './cron-cadence.js';
 
-export type AiSearchAlertKind = 'BrandLostCitation' | 'BrandSoVDropped' | 'CompetitorOvertook';
+export type AiSearchAlertKind =
+	| 'BrandLostCitation'
+	| 'BrandSoVDropped'
+	| 'CompetitorOvertook'
+	| 'ProviderStalled';
 
 export interface AiSearchAlertDto {
 	kind: AiSearchAlertKind;
@@ -22,6 +27,8 @@ export interface QueryAiSearchAlertsQuery {
 const SOV_DROP_THRESHOLD = -0.2; // -20% week-over-week relative drop
 const CITATION_STREAK_THRESHOLD_DAYS = 3;
 const STREAK_LOOKBACK_DAYS = 30;
+const STALLED_AFTER_HOURS = 48;
+const HOUR_MS = 60 * 60 * 1000;
 
 /**
  * Sub-issue #64 of #27 — alert evaluator.
@@ -43,6 +50,13 @@ const STREAK_LOOKBACK_DAYS = 30;
  *  - **CompetitorOvertook** — within the window, a competitor's avg
  *    position is BETTER (numerically lower) than ours in some `(provider ×
  *    locale)` AND we have at least one own mention there.
+ *  - **ProviderStalled** (#229) — a provider the project schedules has saved
+ *    no answer for 48h, or for its longest gap between runs + 24h when it
+ *    runs less than daily (Mon/Thu → 5 days). Catches what went unnoticed
+ *    for six weeks in Oct–Nov 2026: OpenAI ran out of credit and every
+ *    schedule auto-paused. Paused schedules still count, on purpose.
+ *    ponytail: provider-wide — one locale still capturing hides the others
+ *    stopping. Key it per (provider × prompt × locale) if that bites.
  */
 export class QueryAiSearchAlertsUseCase {
 	constructor(private readonly readModel: AiSearchInsights.LlmAnswerReadModel) {}
@@ -54,13 +68,14 @@ export class QueryAiSearchAlertsUseCase {
 			from: new Date(asOf.getTime() - STREAK_LOOKBACK_DAYS * 24 * 60 * 60 * 1000),
 			to: asOf,
 		};
-		const [streaks, weeklyDelta, leads] = await Promise.all([
+		const [streaks, weeklyDelta, leads, captureHealth] = await Promise.all([
 			this.readModel.ownCitationStreaksForProject(projectId, lookback),
 			this.readModel.weeklySovDeltaForProject(projectId, asOf),
 			this.readModel.positionLeadsForProject(projectId, lookback),
+			this.readModel.captureHealthForProject(projectId),
 		]);
 
-		const alerts: AiSearchAlertDto[] = [];
+		const alerts: AiSearchAlertDto[] = captureHealth.flatMap((h) => stalledAlert(h, asOf));
 
 		for (const s of streaks) {
 			if (s.streakDays < CITATION_STREAK_THRESHOLD_DAYS) continue;
@@ -132,3 +147,29 @@ export class QueryAiSearchAlertsUseCase {
 		return alerts;
 	}
 }
+
+const stalledAlert = (h: AiSearchInsights.AiProviderCaptureHealth, asOf: Date): AiSearchAlertDto[] => {
+	const allowedHours = Math.max(STALLED_AFTER_HOURS, ...h.crons.map((c) => maxHoursBetweenRuns(c) + 24));
+	const silentSince = h.lastCapturedAt ?? h.firstScheduledAt;
+	if (asOf.getTime() - silentSince.getTime() <= allowedHours * HOUR_MS) return [];
+	return [
+		{
+			kind: 'ProviderStalled',
+			severity: 'critical',
+			aiProvider: h.aiProvider,
+			// Provider-wide, not per locale.
+			country: '',
+			language: '',
+			occurredAt: asOf.toISOString(),
+			subject: h.aiProvider,
+			details: {
+				lastAnswerAt: h.lastCapturedAt?.toISOString() ?? null,
+				hoursSinceLastAnswer: h.lastCapturedAt
+					? Math.floor((asOf.getTime() - h.lastCapturedAt.getTime()) / HOUR_MS)
+					: null,
+				enabledSchedules: h.enabledSchedules,
+				schedules: h.schedules,
+			},
+		},
+	];
+};

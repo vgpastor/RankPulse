@@ -113,4 +113,91 @@ describe('QueryAiSearchAlertsUseCase', () => {
 		});
 		expect(alerts.filter((a) => a.kind === 'CompetitorOvertook')).toEqual([]);
 	});
+
+	describe('ProviderStalled (#229)', () => {
+		const asOf = new Date('2026-12-01T12:00:00Z');
+		const hoursAgo = (h: number) => new Date(asOf.getTime() - h * 60 * 60 * 1000);
+
+		const stalledAlerts = async (
+			capturedHoursAgo: number[],
+			schedules: { cron: string; enabled: boolean; createdHoursAgo?: number }[],
+		) => {
+			const projectId = Uuid.generate() as ProjectManagement.ProjectId;
+			const readModel = new InMemoryLlmAnswerReadModel();
+			readModel.setRows(
+				capturedHoursAgo.map((h, i) => ({
+					id: `r${i}`,
+					brandPromptId: 'p1',
+					projectId,
+					aiProvider: 'anthropic' as const,
+					country: 'ES',
+					language: 'es',
+					mentions: [],
+					citations: [],
+					capturedAt: hoursAgo(h),
+				})),
+			);
+			readModel.setSchedules(
+				schedules.map((s) => ({
+					projectId,
+					aiProvider: 'anthropic' as const,
+					cron: s.cron,
+					enabled: s.enabled,
+					createdAt: hoursAgo(s.createdHoursAgo ?? 24 * 90),
+				})),
+			);
+			const alerts = await new QueryAiSearchAlertsUseCase(readModel).execute({ projectId, asOf });
+			return alerts.filter((a) => a.kind === 'ProviderStalled');
+		};
+
+		it('fires when a daily provider has saved no answer for more than 48h', async () => {
+			const alerts = await stalledAlerts([49, 73], [{ cron: '0 7 * * *', enabled: true }]);
+
+			expect(alerts).toEqual([
+				{
+					kind: 'ProviderStalled',
+					severity: 'critical',
+					aiProvider: 'anthropic',
+					country: '',
+					language: '',
+					occurredAt: asOf.toISOString(),
+					subject: 'anthropic',
+					details: {
+						lastAnswerAt: hoursAgo(49).toISOString(),
+						hoursSinceLastAnswer: 49,
+						enabledSchedules: 1,
+						schedules: 1,
+					},
+				},
+			]);
+		});
+
+		it('stays quiet while a daily provider is within 48h', async () => {
+			expect(await stalledAlerts([47], [{ cron: '0 7 * * *', enabled: true }])).toEqual([]);
+		});
+
+		it('allows for the gap between runs of a twice-weekly schedule (Mon/Thu: 4-day gap + 24h)', async () => {
+			const schedule = [{ cron: '0 7 * * 1,4', enabled: true }];
+			expect(await stalledAlerts([119], schedule)).toEqual([]);
+			expect(await stalledAlerts([121], schedule)).toHaveLength(1);
+		});
+
+		it('fires when every schedule was auto-paused (out of credit) and answers stopped', async () => {
+			const alerts = await stalledAlerts([24 * 40], [{ cron: '0 7 * * 1,4', enabled: false }]);
+			expect(alerts[0]?.details).toMatchObject({ enabledSchedules: 0, schedules: 1 });
+		});
+
+		it('fires when a provider scheduled over 48h ago never saved an answer', async () => {
+			const alerts = await stalledAlerts([], [{ cron: '0 7 * * *', enabled: true, createdHoursAgo: 72 }]);
+			expect(alerts[0]?.details).toMatchObject({ lastAnswerAt: null, hoursSinceLastAnswer: null });
+		});
+
+		it('gives a freshly scheduled provider time for its first capture', async () => {
+			expect(await stalledAlerts([], [{ cron: '0 7 * * *', enabled: true, createdHoursAgo: 2 }])).toEqual([]);
+		});
+
+		it('ignores providers the project no longer schedules', async () => {
+			expect(await stalledAlerts([24 * 60], [])).toEqual([]);
+		});
+	});
 });
