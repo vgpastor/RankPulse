@@ -4,6 +4,12 @@ import { anthropicProviderManifest } from './manifest.js';
 
 const isQuotaExhausted = (error: unknown) => anthropicProviderManifest.isQuotaExhausted?.(error) ?? false;
 
+describe('anthropicProviderManifest.http', () => {
+	it('waits long enough for a web-search answer (production median ~40 s, tail past 60 s)', () => {
+		expect(anthropicProviderManifest.http.defaultTimeoutMs).toBeGreaterThanOrEqual(120_000);
+	});
+});
+
 describe('anthropicProviderManifest.isQuotaExhausted', () => {
 	it('treats an empty credit balance as quota exhaustion even though Anthropic answers 400', () => {
 		// Verbatim body from production runs, Sep 2026.

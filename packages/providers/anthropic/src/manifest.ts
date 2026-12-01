@@ -123,7 +123,9 @@ export const anthropicProviderManifest: ProviderManifest = {
 	http: {
 		baseUrl: 'https://api.anthropic.com/v1',
 		auth,
-		defaultTimeoutMs: 60_000,
+		// Messages + web_search takes ~40 s median and often brushes 60 s:
+		// at 60 s about 8% of runs were aborted in production (#229).
+		defaultTimeoutMs: 120_000,
 		// Messages API typically returns a few KB; 8 MB is generous but
 		// still tight enough to abort runaway responses before OOM.
 		maxResponseBytes: 8 * 1024 * 1024,
