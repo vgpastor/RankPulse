@@ -94,6 +94,7 @@ describe('LexicalMentionExtractor', () => {
 		'QRpatrol',
 		'QRPatrol',
 		'QR‑Patrol',
+		'QR - Patrol',
 	])('matches every spelling of QR-Patrol: "%s"', async (written) => {
 		const { mentions } = await extract(`${written} is popular.`, patrolTechEs);
 		expect(summary(mentions)).toEqual([['QRpatrol', 1, false]]);

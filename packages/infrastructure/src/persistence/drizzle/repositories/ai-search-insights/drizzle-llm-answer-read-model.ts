@@ -632,7 +632,10 @@ export class DrizzleLlmAnswerReadModel implements AiSearchInsights.LlmAnswerRead
 				COUNT(*) FILTER (WHERE d.enabled)::int AS enabled_schedules,
 				ARRAY_AGG(DISTINCT d.cron) AS crons,
 				(SELECT MAX(a.captured_at) FROM llm_answers a
-				 WHERE a.project_id = ${projectId} AND a.ai_provider = d.provider_id) AS last_captured_at
+				 WHERE a.project_id = ${projectId} AND a.ai_provider = d.provider_id
+				   -- Bounded so it never scans the whole history. Older than
+				   -- this is "stalled" for any cadence the alert allows (≤ 32d).
+				   AND a.captured_at > now() - interval '60 days') AS last_captured_at
 			FROM provider_job_definitions d
 			WHERE d.project_id = ${projectId}
 			  AND d.provider_id IN (${sql.join(

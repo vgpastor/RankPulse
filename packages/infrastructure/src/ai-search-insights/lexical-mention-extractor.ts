@@ -71,7 +71,8 @@ const termPattern = (term: string): RegExp | null => {
 		.flatMap((w) => w.split(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{Lu}{2})(?=\p{Ll})/u))
 		.filter((w) => w.length > 0)
 		.map(escapeRegExp);
-	return new RegExp(`(?<![\\p{L}\\p{N}])${words.join(`${SEPARATOR}?`)}(?![\\p{L}\\p{N}])`, 'iu');
+	if (words.length === 0) return null;
+	return new RegExp(`(?<![\\p{L}\\p{N}])${words.join(`${SEPARATOR}{0,3}`)}(?![\\p{L}\\p{N}])`, 'iu');
 };
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

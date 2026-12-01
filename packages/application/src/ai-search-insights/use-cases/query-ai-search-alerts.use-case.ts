@@ -55,6 +55,8 @@ const HOUR_MS = 60 * 60 * 1000;
  *    runs less than daily (Mon/Thu → 5 days). Catches what went unnoticed
  *    for six weeks in Oct–Nov 2026: OpenAI ran out of credit and every
  *    schedule auto-paused. Paused schedules still count, on purpose.
+ *    ponytail: provider-wide — one locale still capturing hides the others
+ *    stopping. Key it per (provider × prompt × locale) if that bites.
  */
 export class QueryAiSearchAlertsUseCase {
 	constructor(private readonly readModel: AiSearchInsights.LlmAnswerReadModel) {}

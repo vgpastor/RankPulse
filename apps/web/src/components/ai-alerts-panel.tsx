@@ -44,9 +44,9 @@ const describeAlert = (alert: AiSearchInsightsContracts.AiSearchAlertItem): stri
 			const since =
 				typeof alert.details.hoursSinceLastAnswer === 'number'
 					? `No answer saved for ${Math.floor(alert.details.hoursSinceLastAnswer / 24)}d`
-					: 'No answer saved yet';
+					: 'No answer saved in the last 60 days';
 			return alert.details.enabledSchedules === 0
-				? `${since} — every schedule is paused (out of credit?). Top up and re-enable them.`
+				? `${since} — every schedule is paused (auto-paused when out of credit). Top up and re-enable them, or delete them if dropping the provider.`
 				: `${since} — check the provider's recent runs for errors.`;
 		}
 	}

@@ -117,7 +117,9 @@ jobs:
             # changes. Deterministic and idempotent; see
             # apps/api/scripts/recalculate-ai-mentions.ts.
             echo ">>> Recalculate AI answer mentions"
-            pnpm --filter @rankpulse/api recalculate:ai-mentions
+            # Derived data: a failure is reported but never blocks the release
+            # (the new API and worker are already live at this point).
+            pnpm --filter @rankpulse/api recalculate:ai-mentions || echo "::warning::recalculate:ai-mentions failed — see the deploy log"
             echo ">>> Health check API"
             sleep 5
             curl --fail --silent --show-error --max-time 5 --retry 8 --retry-delay 2 --retry-all-errors http://127.0.0.1:3200/healthz

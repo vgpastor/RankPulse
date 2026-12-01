@@ -33,12 +33,20 @@ async function main(): Promise<void> {
 		const projects = await client.sql<{ project_id: string }[]>`
 			SELECT DISTINCT project_id FROM llm_answers
 		`;
+		let failed = 0;
 		for (const { project_id: projectId } of projects) {
-			const result = await useCase.execute({ projectId });
-			console.log(
-				`[recalculate-ai-mentions] project=${projectId} scanned=${result.scanned} updated=${result.updated}`,
-			);
+			try {
+				const result = await useCase.execute({ projectId });
+				console.log(
+					`[recalculate-ai-mentions] project=${projectId} scanned=${result.scanned} updated=${result.updated}`,
+				);
+			} catch (err) {
+				// One bad row must not stop the other projects.
+				failed++;
+				console.error(`[recalculate-ai-mentions] project=${projectId} failed:`, err);
+			}
 		}
+		if (failed > 0) process.exitCode = 1;
 	} finally {
 		await client.close();
 	}
