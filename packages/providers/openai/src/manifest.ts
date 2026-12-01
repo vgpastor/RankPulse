@@ -120,7 +120,9 @@ export const openaiProviderManifest: ProviderManifest = {
 	http: {
 		baseUrl: 'https://api.openai.com/v1',
 		auth,
-		defaultTimeoutMs: 60_000,
+		// Responses + web_search tops out around 55 s and sometimes passes
+		// 60 s: one run in 51 was aborted at 60 s in production (#229).
+		defaultTimeoutMs: 120_000,
 		// `/v1/responses` payloads usually run a few hundred KB; 8 MB is
 		// generous but still tight enough to abort runaway answers before
 		// OOM. Enforced by `BaseHttpClient.parseResponse`.
