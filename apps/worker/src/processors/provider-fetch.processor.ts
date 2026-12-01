@@ -43,6 +43,7 @@ import {
 import { type Clock, type IdGenerator, NotFoundError, resolveDateTokens } from '@rankpulse/shared';
 import type { Logger } from 'pino';
 import { extractMultiDomainRankings, isMultiDomainSerpJob } from './extract-multi-domain-rankings.js';
+import { fetchTimeoutMs } from './fetch-timeout.js';
 import type { IngestRouter } from './ingest-router.js';
 import { deriveRequestIdentity } from './request-identity.js';
 
@@ -240,12 +241,9 @@ export class ProviderFetchProcessor {
 			return;
 		}
 
-		// Hard timeout per fetch. Without this a hung provider (DNS,
-		// stuck TCP, infinite redirect) holds a BullMQ concurrency slot
-		// indefinitely — eventually starves the worker. 60s is generous
-		// for the slowest endpoints (on-page audit) and tight enough for
-		// the fast ones (SERP).
-		const timeoutSignal = AbortSignal.timeout(60_000);
+		const timeoutSignal = AbortSignal.timeout(
+			fetchTimeoutMs(this.deps.registry.get(definition.providerId.value)),
+		);
 		try {
 			const fetchResult = await this.deps.registry.fetch(
 				definition.providerId.value,
