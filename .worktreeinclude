@@ -1,0 +1,6 @@
+# Ficheros locales ignorados por git que necesitan los subagentes en sus worktrees.
+# Claude Code solo copia los que coinciden y ademas estan en .gitignore.
+.env
+.env.*
+**/.env
+**/.env.*
